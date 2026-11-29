@@ -15,7 +15,7 @@ _KNOWN_ENDPOINT_SEGMENTS = ("live", "timeframe", "timeseries", "convert", "histo
 
 class USDEGPExchangeSettings(Document):
 	"""Single doctype holding the external rate API's host and key, shared by the
-	USD->EGP and USD->CNY fetchers
+	USD->EGP and EGP->CNY fetchers
 	(currency_audit.market_rate_fetcher reads this). api_key is a Password field,
 	encrypted at rest by Frappe."""
 

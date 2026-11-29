@@ -5,5 +5,5 @@
 from frappe.tests.utils import FrappeTestCase
 
 
-class TestUSDCNYExchangeRate(FrappeTestCase):
+class TestEGPCNYExchangeRate(FrappeTestCase):
 	pass

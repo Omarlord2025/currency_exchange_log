@@ -14,7 +14,7 @@ from frappe.utils import nowdate
 from currency_audit import market_rate_fetcher as fetcher
 
 EGP = "USD EGP Exchange Rate"
-CNY = "USD CNY Exchange Rate"
+CNY = "EGP CNY Exchange Rate"
 
 
 def _configure_settings(host="https://api.example.com", api_key="test-key", enabled=1):
@@ -121,14 +121,41 @@ class TestParseTimeseriesResponse(FrappeTestCase):
 		self.assertEqual(fetcher._parse_timeseries_response({"unexpected": "shape"}), {"EGP": {}, "CNY": {}})
 
 
+class TestDeriveEgpCny(FrappeTestCase):
+	def test_divides_cny_per_usd_by_egp_per_usd(self):
+		self.assertEqual(fetcher._egp_cny(7.5, 50.0), 0.15)
+
+	def test_rounds_to_the_field_precision(self):
+		self.assertEqual(fetcher._egp_cny(7.0, 47.0), 0.148936170)
+
+	def test_returns_none_when_a_quote_is_missing_or_zero(self):
+		for usd_cny, usd_egp in ((None, 50.0), (7.5, None), (7.5, 0), (0, 50.0)):
+			self.assertIsNone(fetcher._egp_cny(usd_cny, usd_egp))
+
+	def test_rates_omit_cny_when_egp_is_missing(self):
+		# Without the EGP quote there is nothing to divide by — storing the raw USD->CNY
+		# value under the EGP->CNY table would be silently wrong.
+		self.assertEqual(fetcher._derive_stored_rates({"CNY": 7.5}), {})
+
+	def test_rates_keep_egp_when_cny_is_missing(self):
+		self.assertEqual(fetcher._derive_stored_rates({"EGP": 50.0}), {"EGP": 50.0})
+
+	def test_series_drops_a_cny_day_with_no_egp_quote_for_that_day(self):
+		series = fetcher._derive_stored_series(
+			{"EGP": {"2024-01-01": 50.0}, "CNY": {"2024-01-01": 7.5, "2024-01-02": 7.6}}
+		)
+		self.assertEqual(series, {"EGP": {"2024-01-01": 50.0}, "CNY": {"2024-01-01": 0.15}})
+
+
 class TestFetchLiveRates(FrappeTestCase):
-	def test_one_request_returns_every_currency(self):
+	def test_one_request_returns_usd_egp_and_derived_egp_cny(self):
 		with patch("currency_audit.market_rate_fetcher.requests.get") as mock_get:
-			mock_get.return_value = _mock_response({"quotes": {"USDEGP": 47.9, "USDCNY": 7.25}})
+			mock_get.return_value = _mock_response({"quotes": {"USDEGP": 50.0, "USDCNY": 7.5}})
 			rates, raw = fetcher._fetch_live_rates("https://api.example.com/", "key123")
 
-		self.assertEqual(rates, {"EGP": 47.9, "CNY": 7.25})
-		self.assertEqual(raw["quotes"]["USDCNY"], 7.25)
+		# 7.5 CNY / 50 EGP per USD = 0.15 CNY per EGP; the raw response stays USD-based.
+		self.assertEqual(rates, {"EGP": 50.0, "CNY": 0.15})
+		self.assertEqual(raw["quotes"]["USDCNY"], 7.5)
 
 		self.assertEqual(mock_get.call_count, 1)
 		args, kwargs = mock_get.call_args
@@ -167,10 +194,10 @@ class TestFetchTimeseries(FrappeTestCase):
 		"timeframe" — "timeseries" is a plausible-looking but wrong guess that
 		404s with invalid_api_function against the real API."""
 		with patch("currency_audit.market_rate_fetcher.requests.get") as mock_get:
-			mock_get.return_value = _mock_response({"quotes": {"2024-01-01": {"USDEGP": 47.1, "USDCNY": 7.1}}})
+			mock_get.return_value = _mock_response({"quotes": {"2024-01-01": {"USDEGP": 50.0, "USDCNY": 7.5}}})
 			rates, raw = fetcher._fetch_timeseries("https://api.example.com", "key123", "2024-01-01", "2024-01-01")
 
-		self.assertEqual(rates, {"EGP": {"2024-01-01": 47.1}, "CNY": {"2024-01-01": 7.1}})
+		self.assertEqual(rates, {"EGP": {"2024-01-01": 50.0}, "CNY": {"2024-01-01": 0.15}})
 
 		self.assertEqual(mock_get.call_count, 1)
 		args, kwargs = mock_get.call_args
