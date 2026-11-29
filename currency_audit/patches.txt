@@ -10,3 +10,4 @@ currency_audit.patches.reconcile_historical_versions
 currency_audit.patches.recompute_matching_with_confidence
 currency_audit.patches.detect_historical_external_rates
 currency_audit.patches.remove_usd_cny_exchange_rate
+currency_audit.patches.remove_egp_cny_exchange_rate

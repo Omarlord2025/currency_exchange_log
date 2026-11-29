@@ -1,7 +1,7 @@
 {
  "actions": [],
  "allow_rename": 1,
- "autoname": "format:EGP-CNY-{date}",
+ "autoname": "format:CNY-EGP-{date}",
  "creation": "2026-08-13 03:14:58.459375",
  "doctype": "DocType",
  "editable_grid": 1,
@@ -28,7 +28,7 @@
    "fieldname": "rate",
    "fieldtype": "Float",
    "in_list_view": 1,
-   "label": "Rate (1 EGP = ? CNY)",
+   "label": "Rate (1 CNY = ? EGP)",
    "precision": "9",
    "reqd": 1
   },
@@ -71,7 +71,7 @@
  "modified": "2026-08-13 03:14:58.459375",
  "modified_by": "Administrator",
  "module": "Currency Audit",
- "name": "EGP CNY Exchange Rate",
+ "name": "CNY EGP Exchange Rate",
  "owner": "Administrator",
  "permissions": [
   {

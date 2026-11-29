@@ -14,7 +14,7 @@ from frappe.utils import nowdate
 from currency_audit import market_rate_fetcher as fetcher
 
 EGP = "USD EGP Exchange Rate"
-CNY = "EGP CNY Exchange Rate"
+CNY = "CNY EGP Exchange Rate"
 
 
 def _configure_settings(host="https://api.example.com", api_key="test-key", enabled=1):
@@ -121,41 +121,41 @@ class TestParseTimeseriesResponse(FrappeTestCase):
 		self.assertEqual(fetcher._parse_timeseries_response({"unexpected": "shape"}), {"EGP": {}, "CNY": {}})
 
 
-class TestDeriveEgpCny(FrappeTestCase):
-	def test_divides_cny_per_usd_by_egp_per_usd(self):
-		self.assertEqual(fetcher._egp_cny(7.5, 50.0), 0.15)
+class TestDeriveCnyEgp(FrappeTestCase):
+	def test_divides_egp_per_usd_by_cny_per_usd(self):
+		self.assertEqual(fetcher._cny_egp(6.0, 54.0), 9.0)
 
 	def test_rounds_to_the_field_precision(self):
-		self.assertEqual(fetcher._egp_cny(7.0, 47.0), 0.148936170)
+		self.assertEqual(fetcher._cny_egp(7.0, 47.0), 6.714285714)
 
 	def test_returns_none_when_a_quote_is_missing_or_zero(self):
-		for usd_cny, usd_egp in ((None, 50.0), (7.5, None), (7.5, 0), (0, 50.0)):
-			self.assertIsNone(fetcher._egp_cny(usd_cny, usd_egp))
+		for usd_cny, usd_egp in ((None, 54.0), (6.0, None), (6.0, 0), (0, 54.0)):
+			self.assertIsNone(fetcher._cny_egp(usd_cny, usd_egp))
 
 	def test_rates_omit_cny_when_egp_is_missing(self):
 		# Without the EGP quote there is nothing to divide by — storing the raw USD->CNY
-		# value under the EGP->CNY table would be silently wrong.
-		self.assertEqual(fetcher._derive_stored_rates({"CNY": 7.5}), {})
+		# value under the CNY->EGP table would be silently wrong.
+		self.assertEqual(fetcher._derive_stored_rates({"CNY": 6.0}), {})
 
 	def test_rates_keep_egp_when_cny_is_missing(self):
-		self.assertEqual(fetcher._derive_stored_rates({"EGP": 50.0}), {"EGP": 50.0})
+		self.assertEqual(fetcher._derive_stored_rates({"EGP": 54.0}), {"EGP": 54.0})
 
 	def test_series_drops_a_cny_day_with_no_egp_quote_for_that_day(self):
 		series = fetcher._derive_stored_series(
-			{"EGP": {"2024-01-01": 50.0}, "CNY": {"2024-01-01": 7.5, "2024-01-02": 7.6}}
+			{"EGP": {"2024-01-01": 54.0}, "CNY": {"2024-01-01": 6.0, "2024-01-02": 6.1}}
 		)
-		self.assertEqual(series, {"EGP": {"2024-01-01": 50.0}, "CNY": {"2024-01-01": 0.15}})
+		self.assertEqual(series, {"EGP": {"2024-01-01": 54.0}, "CNY": {"2024-01-01": 9.0}})
 
 
 class TestFetchLiveRates(FrappeTestCase):
-	def test_one_request_returns_usd_egp_and_derived_egp_cny(self):
+	def test_one_request_returns_usd_egp_and_derived_cny_egp(self):
 		with patch("currency_audit.market_rate_fetcher.requests.get") as mock_get:
-			mock_get.return_value = _mock_response({"quotes": {"USDEGP": 50.0, "USDCNY": 7.5}})
+			mock_get.return_value = _mock_response({"quotes": {"USDEGP": 54.0, "USDCNY": 6.0}})
 			rates, raw = fetcher._fetch_live_rates("https://api.example.com/", "key123")
 
-		# 7.5 CNY / 50 EGP per USD = 0.15 CNY per EGP; the raw response stays USD-based.
-		self.assertEqual(rates, {"EGP": 50.0, "CNY": 0.15})
-		self.assertEqual(raw["quotes"]["USDCNY"], 7.5)
+		# 54 EGP / 6 CNY per USD = 9 EGP per CNY; the raw response stays USD-based.
+		self.assertEqual(rates, {"EGP": 54.0, "CNY": 9.0})
+		self.assertEqual(raw["quotes"]["USDCNY"], 6.0)
 
 		self.assertEqual(mock_get.call_count, 1)
 		args, kwargs = mock_get.call_args
@@ -194,10 +194,10 @@ class TestFetchTimeseries(FrappeTestCase):
 		"timeframe" — "timeseries" is a plausible-looking but wrong guess that
 		404s with invalid_api_function against the real API."""
 		with patch("currency_audit.market_rate_fetcher.requests.get") as mock_get:
-			mock_get.return_value = _mock_response({"quotes": {"2024-01-01": {"USDEGP": 50.0, "USDCNY": 7.5}}})
+			mock_get.return_value = _mock_response({"quotes": {"2024-01-01": {"USDEGP": 54.0, "USDCNY": 6.0}}})
 			rates, raw = fetcher._fetch_timeseries("https://api.example.com", "key123", "2024-01-01", "2024-01-01")
 
-		self.assertEqual(rates, {"EGP": {"2024-01-01": 50.0}, "CNY": {"2024-01-01": 0.15}})
+		self.assertEqual(rates, {"EGP": {"2024-01-01": 54.0}, "CNY": {"2024-01-01": 9.0}})
 
 		self.assertEqual(mock_get.call_count, 1)
 		args, kwargs = mock_get.call_args

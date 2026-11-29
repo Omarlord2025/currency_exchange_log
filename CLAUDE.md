@@ -124,15 +124,15 @@ back to midnight for them — day-level confidence is the ceiling there, not a b
 
 ### Separate, self-contained feature
 
-`market_rate_fetcher.py` + `USD EGP Exchange Rate` + `EGP CNY Exchange Rate` + the shared
+`market_rate_fetcher.py` + `USD EGP Exchange Rate` + `CNY EGP Exchange Rate` + the shared
 `USD EGP Exchange Settings` (name predates CNY; it holds the one host + key for both) are a standalone
-reference table of daily USD→EGP and EGP→CNY (RMB) market rates. Both come from a single USD-based
+reference table of daily USD→EGP and CNY (RMB)→EGP market rates. Both come from a single USD-based
 `/live` (9am job) or `/timeframe` (on-demand 60-day backfill) request, because the provider's free plan
-is ~100 requests/month and can't change `source`; EGP→CNY is derived as `USDCNY / USDEGP`
+is ~100 requests/month and can't change `source`; CNY→EGP is derived as `USDEGP / USDCNY`
 (`_derive_stored_rates` / `_derive_stored_series`), so a day with no EGP quote stores no CNY row.
-`RATE_DOCTYPES["CNY"]` therefore holds 1 EGP = ? CNY, not USD→CNY. `retry_if_missing` (9:15)
-re-calls the API only if a currency has no row today. The superseded `USD CNY Exchange Rate` doctype is
-removed by `patches/remove_usd_cny_exchange_rate.py` (only if empty).
+`RATE_DOCTYPES["CNY"]` therefore holds 1 CNY = ? EGP, not USD→CNY. `retry_if_missing` (9:15)
+re-calls the API only if a currency has no row today. The superseded `USD CNY Exchange Rate` and `EGP CNY Exchange Rate` doctypes
+are removed by `patches/remove_usd_cny_exchange_rate.py` / `remove_egp_cny_exchange_rate.py` (only if empty).
 To add a currency: a new rate doctype plus one entry in `RATE_DOCTYPES`. It **never touches Currency
 Exchange** and is not part of the audit pipeline. The provider's date-range endpoint is `/timeframe`, not
 `/timeseries` (the latter 404s), errors arrive as `{"success": false}` bodies (code 104 = quota used up),

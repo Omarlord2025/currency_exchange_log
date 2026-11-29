@@ -1,19 +1,19 @@
-"""Daily USD -> EGP and EGP -> CNY market rate fetcher (one shared API key, one request).
+"""Daily USD -> EGP and CNY -> EGP market rate fetcher (one shared API key, one request).
 
 Independent reference/history tables only — never touches the real ERPNext
 Currency Exchange doctype and never changes what rate any transaction uses.
 
 The provider quotes everything against USD (its free plan can't change `source`),
-so both series come from one USD-based request (`currencies=EGP,CNY`) and EGP -> CNY
-is derived from it as USDCNY / USDEGP. That costs no extra API call, which matters
+so both series come from one USD-based request (`currencies=EGP,CNY`) and CNY -> EGP
+is derived from it as USDEGP / USDCNY. That costs no extra API call, which matters
 because the free plan is only ~100 requests/month. The host and key come from the
 one shared "USD EGP Exchange Settings" single (its name predates the CNY addition;
 renaming a single doctype isn't worth the migration risk).
 
 Stored series, keyed by RATE_DOCTYPES:
 - "EGP": 1 USD = `rate` EGP  (USD EGP Exchange Rate)
-- "CNY": 1 EGP = `rate` CNY  (EGP CNY Exchange Rate) — the key names the target
-  currency; the source is EGP, not USD.
+- "CNY": 1 CNY = `rate` EGP  (CNY EGP Exchange Rate) — the key names the foreign
+  currency being priced in EGP; its source is CNY, not USD.
 
 Entry points:
 - fetch_today(): the 9am scheduled job.
@@ -44,12 +44,12 @@ BACKFILL_DAYS = 60
 SOURCE_CURRENCY = "USD"
 QUOTA_EXCEEDED_CODE = 104
 
-# target currency -> the doctype that stores its daily rates. Adding a currency
+# currency -> the doctype that stores its daily rate against EGP (USD->EGP, CNY->EGP). Adding a currency
 # is a new doctype plus one entry here (and, if it isn't quoted against USD, a
 # derivation in _derive_stored_rates / _derive_stored_series).
 RATE_DOCTYPES = {
 	"EGP": "USD EGP Exchange Rate",
-	"CNY": "EGP CNY Exchange Rate",
+	"CNY": "CNY EGP Exchange Rate",
 }
 SETTINGS_DOCTYPE = "USD EGP Exchange Settings"
 
@@ -237,7 +237,7 @@ def _fetch_live_rates(host, api_key):
 
 	Returns:
 		tuple[dict, dict]: ({currency: rate}, raw_response_json) — rates are the stored
-			series (USD -> EGP and EGP -> CNY), and only currencies derivable from the
+			series (USD -> EGP and CNY -> EGP), and only currencies derivable from the
 			response are included.
 	"""
 	data = _request(
@@ -267,7 +267,7 @@ def _fetch_timeseries(host, api_key, start_date, end_date):
 
 	Returns:
 		tuple[dict, dict]: ({currency: {date_str: rate}}, raw_response_json) — rates are
-			the stored series (USD -> EGP and EGP -> CNY); a CNY day is dropped if the
+			the stored series (USD -> EGP and CNY -> EGP); a CNY day is dropped if the
 			response has no EGP quote for that same day to derive it from.
 	"""
 	data = _request(
@@ -290,20 +290,20 @@ def _fetch_timeseries(host, api_key, start_date, end_date):
 	return _derive_stored_series(usd_rates), data
 
 
-def _egp_cny(usd_cny, usd_egp):
-	"""EGP -> CNY from the two USD quotes: (CNY per USD) / (EGP per USD).
+def _cny_egp(usd_cny, usd_egp):
+	"""CNY -> EGP from the two USD quotes: (EGP per USD) / (CNY per USD).
 
 	Args:
 		usd_cny (float | None): 1 USD in CNY.
 		usd_egp (float | None): 1 USD in EGP.
 
 	Returns:
-		float | None: CNY per 1 EGP, or None if either quote is missing or zero
-			(a zero EGP quote would otherwise divide by zero).
+		float | None: EGP per 1 CNY, or None if either quote is missing or zero
+			(a zero CNY quote would otherwise divide by zero).
 	"""
 	if not usd_cny or not usd_egp:
 		return None
-	return flt(usd_cny / usd_egp, 9)
+	return flt(usd_egp / usd_cny, 9)
 
 
 def _derive_stored_rates(usd_rates):
@@ -313,14 +313,14 @@ def _derive_stored_rates(usd_rates):
 		usd_rates (dict): {"EGP": <EGP per USD>, "CNY": <CNY per USD>}; either may be absent.
 
 	Returns:
-		dict: {"EGP": USD -> EGP, "CNY": EGP -> CNY}, omitting any that can't be derived.
+		dict: {"EGP": USD -> EGP, "CNY": CNY -> EGP}, omitting any that can't be derived.
 	"""
 	rates = {}
 	if usd_rates.get("EGP"):
 		rates["EGP"] = usd_rates["EGP"]
-	egp_cny = _egp_cny(usd_rates.get("CNY"), usd_rates.get("EGP"))
-	if egp_cny:
-		rates["CNY"] = egp_cny
+	cny_egp = _cny_egp(usd_rates.get("CNY"), usd_rates.get("EGP"))
+	if cny_egp:
+		rates["CNY"] = cny_egp
 	return rates
 
 
@@ -332,14 +332,14 @@ def _derive_stored_series(usd_series):
 			returned by _parse_timeseries_response (both quoted against USD).
 
 	Returns:
-		dict: {"EGP": {date_str: USD -> EGP}, "CNY": {date_str: EGP -> CNY}}.
+		dict: {"EGP": {date_str: USD -> EGP}, "CNY": {date_str: CNY -> EGP}}.
 	"""
 	usd_egp = usd_series.get("EGP", {})
 	series = {"EGP": dict(usd_egp), "CNY": {}}
 	for date_str, usd_cny in usd_series.get("CNY", {}).items():
-		egp_cny = _egp_cny(usd_cny, usd_egp.get(date_str))
-		if egp_cny:
-			series["CNY"][date_str] = egp_cny
+		cny_egp = _cny_egp(usd_cny, usd_egp.get(date_str))
+		if cny_egp:
+			series["CNY"][date_str] = cny_egp
 	return series
 
 
